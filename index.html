@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070b1a">
+  <meta name="description" content="Voe pela noite, desvie dos pilares e quebre seu recorde.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="data:,">
+  <title>Voo Noturno</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070b1a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud {
+      position: fixed;
+      top: env(safe-area-inset-top, 16px);
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 12px 18px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .score {
+      font-size: 44px;
+      font-weight: 800;
+      line-height: 1;
+      text-shadow: 0 0 18px rgba(56, 189, 248, 0.65);
+    }
+    .meta {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.78);
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .sound-btn {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .install-btn {
+      display: none;
+      pointer-events: auto;
+      margin-left: auto;
+      margin-right: 8px;
+      background: rgba(56, 189, 248, 0.18);
+      color: #e0f2fe;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 999px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .install-btn.visible {
+      display: inline-block;
+    }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      background: rgba(7, 11, 26, 0.62);
+      backdrop-filter: blur(4px);
+      z-index: 20;
+    }
+    .hidden {
+      display: none;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 40px;
+      letter-spacing: -0.02em;
+    }
+    p {
+      margin: 0 0 20px;
+      color: #cbd5e1;
+      max-width: 340px;
+      line-height: 1.45;
+    }
+    .stats {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .stat {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 10px 16px;
+      border-radius: 14px;
+      min-width: 98px;
+    }
+    .stat strong {
+      display: block;
+      font-size: 22px;
+      color: #38bdf8;
+    }
+    .stat span {
+      font-size: 11px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .cta {
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      color: #070b1a;
+      border: none;
+      border-radius: 999px;
+      padding: 15px 34px;
+      font-size: 17px;
+      font-weight: 800;
+      box-shadow: 0 10px 30px rgba(56, 189, 248, 0.35);
+      cursor: pointer;
+    }
+    .toast {
+      position: fixed;
+      top: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(56, 189, 248, 0.2);
+      border: 1px solid #38bdf8;
+      color: #e0f2fe;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div class="hud">
+    <div>
+      <div class="score" id="score">0</div>
+      <div class="meta" id="hudMeta">Recorde: 0 · Meta: 3 · Streak: 0d</div>
+    </div>
+    <button class="install-btn" id="installBtn" type="button">Instalar app</button>
+    <button class="sound-btn" id="soundBtn" type="button">Som: ON</button>
+  </div>
+
+  <div class="toast" id="toast">Acerto Perfeito! +2</div>
+
+  <div class="overlay" id="overlay">
+    <h1 id="title">Voo Noturno</h1>
+    <p id="subtitle">Toque na tela para impulsionar. Desvie dos pilares, bata a meta diária e quebre seu recorde.</p>
+    <div class="stats">
+      <div class="stat"><strong id="bestVal">0</strong><span>Recorde</span></div>
+      <div class="stat"><strong id="goalVal">3</strong><span>Meta Hoje</span></div>
+      <div class="stat"><strong id="streakVal">0d</strong><span>Sequência</span></div>
+    </div>
+    <button class="cta" id="startBtn">Toque para Voar</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const hudMetaEl = document.getElementById('hudMeta');
+    const overlay = document.getElementById('overlay');
+    const titleEl = document.getElementById('title');
+    const subtitleEl = document.getElementById('subtitle');
+    const startBtn = document.getElementById('startBtn');
+    const soundBtn = document.getElementById('soundBtn');
+    const installBtn = document.getElementById('installBtn');
+    const toastEl = document.getElementById('toast');
+    let installPrompt = null;
+
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      installPrompt = event;
+      installBtn.classList.add('visible');
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      installBtn.classList.remove('visible');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      installPrompt = null;
+      installBtn.classList.remove('visible');
+      showToast('Voo Noturno instalado!');
+    });
+
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (state === 'PLAYING') bird.y = Math.max(bird.r, Math.min(h - bird.r, bird.y));
+    }
+
+    window.addEventListener('resize', resize);
+
+    function localDateKey(date = new Date()) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function readNumber(key, fallback = 0) {
+      const stored = localStorage.getItem(key);
+      if (stored === null || stored.trim() === '') return fallback;
+      const value = Number(stored);
+      return Number.isFinite(value) ? value : fallback;
+    }
+
+    const todayKey = localDateKey();
+    let best = Math.max(0, readNumber('vn_best'));
+    let streak = Math.max(0, readNumber('vn_streak'));
+    let lastPlay = localStorage.getItem('vn_last_play') || '';
+    let goal = readNumber('vn_goal_' + todayKey, best + 3);
+    if (goal < 1) goal = Math.max(3, best + 3);
+    localStorage.setItem('vn_goal_' + todayKey, goal);
+
+    let soundOn = true;
+    let audioCtx = null;
+    function beep(freq, dur = 0.08, type = 'sine') {
+      if (!soundOn) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function updateStatsUI() {
+      document.getElementById('bestVal').textContent = best;
+      document.getElementById('goalVal').textContent = goal;
+      document.getElementById('streakVal').textContent = streak + 'd';
+      hudMetaEl.textContent = `Recorde: ${best} · Meta: ${goal} · Streak: ${streak}d`;
+    }
+
+    let state = 'MENU';
+    let score = 0;
+    let frames = 0;
+    let speed = 3.1;
+    let gap = 165;
+    let pillars = [];
+    let particles = [];
+
+    const bird = { x: 90, y: 300, r: 14, vy: 0, g: 0.42, jump: -7.8 };
+    const stars = Array.from({ length: 48 }, () => ({
+      x: Math.random() * 1200,
+      y: Math.random() * 900,
+      s: Math.random() * 2 + 0.6,
+      v: Math.random() * 0.6 + 0.2
+    }));
+
+    resize();
+    updateStatsUI();
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((error) => {
+          console.error('Não foi possível registrar o modo offline:', error);
+        });
+      });
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove('show'), 900);
+    }
+
+    function spawnParticles(x, y, color, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = Math.random() * 3.5 + 1;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color });
+      }
+    }
+
+    function startGame() {
+      state = 'PLAYING';
+      score = 0;
+      frames = 0;
+      speed = 3.1;
+      gap = Math.max(135, Math.min(180, h * 0.22));
+      pillars = [];
+      particles = [];
+      bird.x = Math.min(120, w * 0.24);
+      bird.y = h * 0.45;
+      bird.vy = bird.jump;
+      scoreEl.textContent = '0';
+      overlay.classList.add('hidden');
+      beep(520, 0.07, 'triangle');
+    }
+
+    function gameOver() {
+      if (state === 'GAMEOVER') return;
+      state = 'GAMEOVER';
+      beep(150, 0.25, 'sawtooth');
+      spawnParticles(bird.x, bird.y, '#f43f5e', 22);
+
+      let brokeBest = false;
+      if (score > best) {
+        best = score;
+        localStorage.setItem('vn_best', best);
+        brokeBest = true;
+      }
+      if (score >= goal && lastPlay !== todayKey) {
+        streak += 1;
+        lastPlay = todayKey;
+        localStorage.setItem('vn_streak', streak);
+        localStorage.setItem('vn_last_play', lastPlay);
+      }
+      updateStatsUI();
+
+      titleEl.textContent = brokeBest ? 'Novo Recorde!' : 'Fim do Voo';
+      subtitleEl.textContent = `Você fez ${score} ponto${score === 1 ? '' : 's'}${score >= goal ? ' · Meta diária concluída!' : '.'}`;
+      startBtn.textContent = 'Voar Novamente';
+      overlay.classList.remove('hidden');
+    }
+
+    function flap(e) {
+      if (e && e.target === soundBtn) return;
+      if (state !== 'PLAYING') return;
+      bird.vy = bird.jump;
+      spawnParticles(bird.x - 8, bird.y + 4, '#38bdf8', 5);
+      beep(660, 0.05, 'sine');
+    }
+
+    window.addEventListener('touchstart', (e) => {
+      if (state === 'PLAYING' && !soundBtn.contains(e.target)) {
+        e.preventDefault();
+        flap(e);
+      }
+    }, { passive: false });
+
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && state === 'PLAYING' && !soundBtn.contains(e.target)) flap(e);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        if (state === 'PLAYING') flap();
+        else if (state === 'MENU' || state === 'GAMEOVER') startGame();
+      }
+    });
+
+    startBtn.addEventListener('click', startGame);
+    soundBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      soundOn = !soundOn;
+      soundBtn.textContent = soundOn ? 'Som: ON' : 'Som: OFF';
+    });
+
+    function loop() {
+      ctx.fillStyle = '#070b1a';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = '#e2e8f0';
+      for (const s of stars) {
+        s.x -= s.v * (state === 'PLAYING' ? speed * 0.25 : 0.4);
+        if (s.x < 0) {
+          s.x = w;
+          s.y = Math.random() * h;
+        }
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(s.x, s.y, s.s, s.s);
+      }
+      ctx.globalAlpha = 1;
+
+      if (state === 'PLAYING') {
+        frames++;
+        bird.vy += bird.g;
+        bird.y += bird.vy;
+        if (bird.y - bird.r < 0 || bird.y + bird.r > h) gameOver();
+
+        if (frames % 95 === 0) {
+          const minTop = 70;
+          const maxTop = Math.max(minTop + 40, h - gap - 90);
+          const top = minTop + Math.random() * (maxTop - minTop);
+          pillars.push({
+            x: w + 30,
+            width: 64,
+            top,
+            gap,
+            passed: false,
+            phase: Math.random() * Math.PI * 2,
+            moving: score >= 25
+          });
+        }
+
+        for (const p of pillars) {
+          p.x -= speed;
+          const offset = p.moving ? Math.sin(frames * 0.03 + p.phase) * 28 : 0;
+          const topH = Math.max(40, p.top + offset);
+          const botY = topH + p.gap;
+
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(p.x, 0, p.width, topH);
+          ctx.fillRect(p.x, botY, p.width, h - botY);
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(p.x, topH - 8, p.width, 8);
+          ctx.fillRect(p.x, botY, p.width, 8);
+
+          const hitX = bird.x + bird.r > p.x && bird.x - bird.r < p.x + p.width;
+          const hitY = bird.y - bird.r < topH || bird.y + bird.r > botY;
+          if (hitX && hitY) gameOver();
+
+          if (!p.passed && p.x + p.width < bird.x) {
+            p.passed = true;
+            const center = topH + p.gap / 2;
+            const perfect = Math.abs(bird.y - center) < p.gap * 0.18;
+            score += perfect ? 2 : 1;
+            scoreEl.textContent = String(score);
+            if (perfect) {
+              showToast('Acerto Perfeito! +2');
+              beep(880, 0.09, 'triangle');
+            } else {
+              beep(600, 0.06, 'sine');
+            }
+            if (score % 5 === 0) {
+              speed = Math.min(6.2, speed + 0.25);
+              gap = Math.max(122, gap - 4);
+            }
+          }
+        }
+        pillars = pillars.filter(p => p.x + p.width > -40);
+      } else {
+        bird.x = Math.min(120, w * 0.24);
+        bird.y = h * 0.45 + Math.sin(Date.now() * 0.004) * 14;
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.life -= 0.03;
+        if (pt.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = pt.life;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.save();
+      ctx.translate(bird.x, bird.y);
+      ctx.fillStyle = '#38bdf8';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(0, 0, bird.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#070b1a';
+      ctx.beginPath();
+      ctx.arc(5, -3, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
